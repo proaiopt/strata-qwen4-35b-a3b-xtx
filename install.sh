@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # strata-qwen4-xtx: één commando in een SCHONE container; installeert Qwen4-35B-A3B op de RX 7900 XTX en meet het zelf
 # (als losse service 'xq4-install'):
-#   apt-get update -qq && apt-get install -y -qq curl ca-certificates && curl -fsSL https://raw.githubusercontent.com/proaiopt/strata-qwen4-xtx/HEAD/install.sh | bash
+#   apt-get update -qq && apt-get install -y -qq curl ca-certificates && curl -fsSL https://raw.githubusercontent.com/proaiopt/strata-qwen4-35b-a3b-xtx/HEAD/install.sh | bash
 # Voorwaarde: memlock van de container staat op unlimited (eenmalig op de host, zie host/set-memlock.sh).
 # Sluit je het venster, dan gaat de installatie door. Log: /var/log/xq4-install.log. Opnieuw uitvoeren is veilig.
 set -u
-REPO=https://github.com/proaiopt/strata-qwen4-xtx.git
+REPO=https://github.com/proaiopt/strata-qwen4-35b-a3b-xtx.git
 DIR=/opt/ai/strata-qwen4-xtx
 LOG=/var/log/xq4-install.log
 die() { echo "FOUT: $*" >&2; exit 1; }
