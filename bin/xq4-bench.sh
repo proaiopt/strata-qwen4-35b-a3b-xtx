@@ -11,7 +11,7 @@ while [ $# -gt 0 ]; do
 done
 systemctl is-active -q "$SERVICE" || die "$SERVICE draait niet (systemctl start $SERVICE)"
 dir="$STATE_DIR/bench/$(date +%Y%m%d-%H%M%S)"; install -d "$dir"
-{ echo "datum: $(date -Is)"; echo "fork: $(git -C "$STRATA_DIR" log -1 --format='%h %s')"
+{ echo "datum: $(date -Is)"; echo "fork: $(git_s log -1 --format='%h %s')"
   echo "engine: $(jq -c . "$STRATA_DIR/build-q4lite/xq4-build.json" 2>/dev/null)"
   echo "model: $MODEL_REPO $MODEL_QUANT, context $CONTEXT"; grep -m1 'model name' /proc/cpuinfo
   echo "RAM: $(awk '/MemTotal/{print int($2/1048576)" GiB"}' /proc/meminfo)"; } > "$dir/machine.txt"

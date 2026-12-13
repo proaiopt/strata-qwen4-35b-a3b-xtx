@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # strata-qwen4-xtx: kort overzicht - versie, service, live snelheid.
 . "$(dirname "$(readlink -f "$0")")/xq4-lib.sh"
-echo "fork          : $(git -C "$STRATA_DIR" log -1 --format='%h %cs %s' 2>/dev/null)"
+echo "fork          : $(git_s log -1 --format='%h %cs %s' 2>/dev/null)"
 echo "run-config    : $RUN_CONFIG (context $(jq -r '._xq4.context // "-"' "$RUN_CONFIG" 2>/dev/null))"
 echo "engine        : $(jq -c '{fork_commit,archs,geometry,rocm}' "$STRATA_DIR/build-q4lite/xq4-build.json" 2>/dev/null)"
 echo "beelden       : $(jq -r 'if .vision then "aan (" + (.vision.threads|tostring) + " threads, max " + (.vision.max_tokens|tostring) + " beeldtokens)" else "uit" end' "$RUN_CONFIG" 2>/dev/null)"
