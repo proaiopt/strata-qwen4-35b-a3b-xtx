@@ -56,6 +56,17 @@ git_s checkout -q -f --detach "$ref" || die "checkout van $ref mislukte"
 as_user cp -a "$XQ4_DIR/files/." "$STRATA_DIR/" || die "overlay-bestanden kopiëren mislukte"
 cmp -s "$XQ4_DIR/files/tools/strata_tokenizer.py" "$STRATA_DIR/tools/strata_tokenizer.py" || die "tokenizer-vervanging staat niet in $STRATA_DIR/tools"
 ok "fork: $(git_s log -1 --format='%h %cs %s') + tokenizer-vervanging"
+# patches op de fork-bron (patches/*.patch, op volgorde). De checkout hierboven zet de bron elke keer schoon, dus elke patch gaat er
+# precies één keer op. Past er een niet meer (de fork heeft die plek veranderd), dan een waarschuwing en gaat de install door zonder die patch.
+for pf in "$XQ4_DIR"/patches/*.patch; do
+  [ -f "$pf" ] || continue
+  if git_s apply --check "$pf" 2>/dev/null; then
+    git_s apply "$pf" || die "patch $(basename "$pf") toepassen mislukte"
+    ok "patch toegepast: $(basename "$pf")"
+  else
+    warn "patch $(basename "$pf") past niet op deze fork-versie: overgeslagen (de engine blijft zoals de fork hem levert)"
+  fi
+done
 if [ ! -x "$STRATA_DIR/.venv/bin/python" ] || ! "$STRATA_DIR/.venv/bin/python" -m pip --version >/dev/null 2>&1; then
   rm -rf "$STRATA_DIR/.venv"
   user_run python3 -m venv "$STRATA_DIR/.venv" || die "venv maken mislukte"
