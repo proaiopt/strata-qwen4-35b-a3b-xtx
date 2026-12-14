@@ -12,8 +12,7 @@
   "--kv", "int8",
   "--vram-reserve-mib", "@VRAM_RESERVE_MIB@",
   "--mtp-draft-vocab", "@MODEL@/dflash2-pack/draft_vocab_full.bin",
-  "--kv-grow",
-  "--conversation-cache-mib", "0"
+  "--kv-grow"
  ],
  "gpu": [0],
  "env": {
