@@ -151,3 +151,4 @@ ip=$(hostname -I 2>/dev/null | awk '{print $1}')
 echo
 ok "Strata draait: http://${ip:-<lxc-ip>}:$PORT  (OpenAI: /v1, Anthropic: /v1/messages), Qwen4-35B-A3B, context $CONTEXT"
 ok "meten kan altijd met: $CMD_PREFIX-bench"
+git -C "$XQ4_DIR" rev-parse HEAD > "$STATE_DIR/deployed-overlay-commit" 2>/dev/null || true   # voor xq4-update: welke overlay-versie staat uitgerold
