@@ -65,7 +65,7 @@ def main():
 
     # alles wat de engine nodig heeft moet er zijn: liever hier stoppen dan een start die midden in het laden faalt
     need = {"engine": exe, "pack index": model / "pack-trunk40" / "index.txt", "trunk GGUF": model / "qwen4-35b-a3b-trunk40.gguf",
-            "PLE GGUF (shard 2)": Path(info["ple_gguf"]), "expert-profile": model / "expert-profile.bin",
+            "PLE GGUF (Q8_0-engram)": Path(info["ple_gguf"]), "expert-profile": model / "expert-profile.bin",
             "tokenizer": model / "pack-trunk40" / "tokenizer" / "vocab.json",
             "chat template": model / "pack-trunk40" / "tokenizer" / "chat_template.jinja",
             "draft vocab": model / "dflash2-pack" / "draft_vocab_full.bin",

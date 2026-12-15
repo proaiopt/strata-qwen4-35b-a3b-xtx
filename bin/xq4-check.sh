@@ -41,7 +41,7 @@ done
 say "geheugen"
 mt=$(awk '/MemTotal/{print int($2/1048576)}' /proc/meminfo)
 ok "MemTotal ${mt} GiB"
-[ "$mt" -ge 48 ] || warn "minder dan 48 GiB RAM in de container: het model (35 GB GGUF) wordt via de pagina-cache gelezen; geef de LXC meer RAM"
+[ "$mt" -ge 48 ] || bad "minder dan 48 GiB RAM in de container: de Q8_0-engram (21,8 GB) wordt met --ple-io ram in RAM vergrendeld, zodat de SSD nooit belast wordt; daarbovenop komen de K/V (boven ~64K context, tot ~12 GiB) en de gesprekscache (tot 8 GiB). Geef de LXC meer RAM"
 ml1=$(awk '/Max locked memory/{print $5}' /proc/1/limits 2>/dev/null)
 if [ "$ml1" = unlimited ]; then ok "memlock (container-init): unlimited"
 else bad "memlock van de container = ${ml1:-?}: zet op de Proxmox-host 'lxc.prlimit.memlock: unlimited' in /etc/pve/lxc/<CTID>.conf en herstart de container"; fi

@@ -5,14 +5,15 @@ Draait met de python van de .venv van de fork-clone, als SERVICE_USER. Hervatbaa
 (<model-dir>/.xq4-done/<stap>); een onderbroken stap begint opnieuw, een klare stap wordt overgeslagen.
 
 Stappen (de werkwijze uit upstream docs/QWEN4_35B.md, §2-3, en de README van de fork, "Reproduce it"):
-  1 gguf      de twee GGUF-schijven van MODEL_REPO downloaden (alleen de gekozen quant)
+  1 gguf      schijf 1 van de gekozen quant uit MODEL_REPO downloaden, plus de Q8_0-engram (map engram/ van dezelfde repo)
   2 split     qwen4_split_gguf.py: shard 1 -> qwen4-35b-a3b-trunk40.gguf (40 blokken, zonder MTP-blok)
   3 pack      iq_pack.py --compat-bf16 -> pack-trunk40/ (+ tokenizer/)
   4 profile   make_profile.py --no-base --n-layer 40 --n-expert 256 -> expert-profile.bin
   5 drafter   RadixArk DFlash2-checkpoint (vaste revisie, SHA-256 gecontroleerd) -> dflash2_pack.py -> *-q8_0.pack
   6 vocab     draft_vocab_full.bin = identiteitstabel van alle token-id's (int32)
   7 mmproj    mmproj-BF16.gguf (de beeldlezer, 0,9 GB) uit dezelfde repo, alleen met --vision yes
-De PLE-tabel (per_layer_token_embd.weight) blijft in de originele schijf 2: dat is --ple-gguf.
+De PLE-tabel (per_layer_token_embd.weight, bij Unsloth "engram") is het Q8_0-bestand uit engram/: dat is --ple-gguf. Schijf 2 van de
+quant (dezelfde tabel in IQ4_NL, 11,5 GB) wordt niet gedownload en niet gebruikt.
 """
 import argparse
 import hashlib
@@ -73,6 +74,17 @@ def download(hf, model, repo, filename, **kw):
         return hf.hf_hub_download(repo, filename, local_dir=str(model), **kw)
     finally:
         stop.set()
+
+
+ENGRAM_QUANT = "Q8_0"
+
+
+def pick_engram(files, quant=ENGRAM_QUANT):
+    """Het ene engram-bestand van de gevraagde precisie in engram/ van de repo (bv. engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file)."""
+    c = [f for f in files if f.startswith("engram/") and quant in Path(f).name and not f.endswith((".md", ".py"))]
+    if len(c) != 1:
+        die(f"verwacht precies een {quant}-bestand in engram/, gevonden: {c or 'geen'}")
+    return c[0]
 
 
 def hub():
@@ -138,47 +150,48 @@ def main():
     if len(total) != 1 or [c[0] for c in cand] != list(range(1, cand[0][1] + 1)):
         die(f"onvolledige of dubbele schijven voor {a.quant}: {[c[2] for c in cand]}")
     shards = [c[2] for c in cand]
-    infos = {i.path: i for i in api.get_paths_info(a.repo, shards)}
-    sizes = {f: infos[f].size for f in shards}
-    log(f"schijven: {', '.join(f'{f} ({sizes[f] / GiB:.1f} GiB)' for f in shards)}")
-    if not (done / "gguf").exists():
-        need = sum(sizes[f] for f in shards if not (model / f).exists() or (model / f).stat().st_size != sizes[f])
+    engram_f = pick_engram(files)
+    infos = {i.path: i for i in api.get_paths_info(a.repo, [shards[0], engram_f])}
+    sizes = {f: infos[f].size for f in (shards[0], engram_f)}
+    log(f"schijf 1: {shards[0]} ({sizes[shards[0]] / GiB:.1f} GiB); engram: {engram_f} ({sizes[engram_f] / GiB:.1f} GiB)")
+    if len(shards) > 1:
+        log(f"schijf 2 ({shards[1]}) wordt overgeslagen: de PLE-tabel komt uit de Q8_0-engram")
+    todo = [f for f in (shards[0], engram_f) if not (model / f).is_file() or (model / f).stat().st_size != sizes[f]]
+    if todo:
+        need = sum(sizes[f] for f in todo)
         free = os.statvfs(model).f_bavail * os.statvfs(model).f_frsize
         # download + trunk-GGUF (~ schijf 1) + pack + marge
         want = need + (sizes[shards[0]] if not trunk.exists() else 0) + 20 * GiB
         if free < want:
             die(f"te weinig schijfruimte in {model}: {free / GiB:.0f} GiB vrij, ~{want / GiB:.0f} GiB nodig")
-        for f in shards:
+        for f in todo:
             dst = model / f
-            if dst.exists() and dst.stat().st_size == sizes[f]:
-                log(f"al binnen: {f}")
-                continue
             log(f"downloaden: {f}")
             download(hf, model, a.repo, f)
-            if not dst.exists() or dst.stat().st_size != sizes[f]:
-                die(f"{dst}: grootte {dst.stat().st_size if dst.exists() else 'geen'} != {sizes[f]}")
-        (done / "gguf").write_text("ok\n")
+            if not dst.is_file() or dst.stat().st_size != sizes[f]:
+                die(f"{dst}: grootte {dst.stat().st_size if dst.is_file() else 'geen'} != {sizes[f]}")
+    (done / "gguf").write_text("ok\n")
     shard1 = model / shards[0]
-    for f in shards:
+    ple = model / engram_f
+    for f in (shards[0], engram_f):
         if (model / f).stat().st_size != sizes[f]:
             die(f"{model / f} heeft niet de verwachte grootte {sizes[f]}")
+        with open(model / f, "rb") as fh:
+            if fh.read(4) != b"GGUF":
+                (model / f).unlink(missing_ok=True)
+                die(f"{f} is geen GGUF-bestand; verwijderd, draai opnieuw")
 
-    # PLE-schijf: de schijf die per_layer_token_embd.weight bevat (schijf 2 in de Unsloth-upload)
+    # de engram moet de PLE-tabel bevatten (de engine heeft die als --ple-gguf nodig)
     sys.path.insert(0, str(tools))
     from _paths import gguf_lib
     gguf = gguf_lib()
-    ple = None
-    for f in shards[1:]:
-        try:
-            names = {t.name for t in gguf.GGUFReader(str(model / f)).tensors}
-        except Exception as e:                       # noqa: BLE001 - de lezer is hier alleen een controle
-            die(f"{f} lezen mislukte: {e}")
-        if "per_layer_token_embd.weight" in names:
-            ple = model / f
-            break
-    if ple is None:
-        die("geen schijf (naast schijf 1) bevat per_layer_token_embd.weight: de engine heeft die als --ple-gguf nodig")
-    log(f"PLE-tabel in {ple.name}")
+    try:
+        names = {t.name for t in gguf.GGUFReader(str(ple)).tensors}
+    except Exception as e:                           # noqa: BLE001 - de lezer is hier alleen een controle
+        die(f"{ple.name} lezen mislukte: {e}")
+    if "per_layer_token_embd.weight" not in names:
+        die(f"{ple.name} bevat per_layer_token_embd.weight niet: de engine heeft die als --ple-gguf nodig")
+    log(f"PLE-tabel: {ple.name} ({ENGRAM_QUANT}-engram)")
 
     # ---------------------------------------------------------------- 2 split
     if not (done / "split").exists() or not trunk.is_file():
@@ -279,7 +292,7 @@ def main():
         log("mmproj: overgeslagen (VISION=no)")
 
     (model / "model.json").write_text(json.dumps({"ple_gguf": str(ple), "trunk_gguf": str(trunk), "pack": str(pack),
-                                                   "shards": [str(model / f) for f in shards], "repo": a.repo, "quant": a.quant,
+                                                   "shards": [str(shard1)], "engram": str(ple), "repo": a.repo, "quant": a.quant,
                                                    "draft_repo": a.draft_repo, "draft_revision": a.draft_revision,
                                                    "mmproj": str(mmproj) if mmproj else None}, indent=1) + "\n",
                                       encoding="utf-8")

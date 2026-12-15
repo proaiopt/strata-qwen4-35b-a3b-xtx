@@ -5,6 +5,7 @@
   "--native", "@MODEL@/qwen4-35b-a3b-trunk40.gguf",
   "--native-dense-gguf", "@MODEL@/qwen4-35b-a3b-trunk40.gguf",
   "--ple-gguf", "@PLE_GGUF@",
+  "--ple-io", "ram",
   "--expert-profile", "@MODEL@/expert-profile.bin",
   "--expert-cache", "auto",
   "--prefill", "8192",
